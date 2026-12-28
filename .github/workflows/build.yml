@@ -1,0 +1,43 @@
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: microsoft/setup-msbuild@v2
+
+      # MSBuild.exe is required, "dotnet build" supports neither COMReference nor C++ projects
+      - name: Build
+        run: msbuild VoicemeeterFancyOsd.sln -restore -t:Rebuild -p:Configuration=Release -p:Platform=x64 -m -v:minimal
+
+      - name: Collect program files
+        shell: pwsh
+        run: |
+          $out = 'artifact/VoicemeeterFancyOsd'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Get-ChildItem x64/Release -Recurse
+          Copy-Item x64/Release/* $out -Recurse -Exclude *.pdb,*.lib,*.exp,*.ilk
+          foreach ($f in 'VoicemeeterFancyOsd.exe','VoicemeeterFancyOsd.dll','VoicemeeterFancyOsdHost.exe','hostfxr.dll','DXGI.dll') {
+            if (-not (Test-Path "$out/$f")) { throw "$f is missing from the build output" }
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoicemeeterFancyOsd-x64
+          path: artifact
+          if-no-files-found: error
